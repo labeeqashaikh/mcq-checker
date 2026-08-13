@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>{{ course['name'] }} - {{ course['section'] }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header>
+    <h1>{{ course['name'] }} — {{ course['section'] }}</h1>
+    <p>{{ course['num_questions'] }} questions · {{ course['num_choices'] }} choices each</p>
+</header>
+
+<div class="container">
+    <a class="back-link" href="{{ url_for('index') }}">&larr; All courses</a>
+
+    {% with messages = get_flashed_messages() %}
+      {% if messages %}
+        {% for m in messages %}
+          <div class="flash">{{ m }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    <div class="card">
+        <h2>1. Set the Answer Key</h2>
+        <p style="font-size:0.85rem;color:#6b7280">
+            You already know the correct answers, so typing them in is faster and more
+            reliable than photographing a key. Only <strong>student</strong> sheets need
+            to be actual photographed bubble sheets.
+        </p>
+
+        <form method="POST" action="{{ url_for('set_key_manual', course_id=course['id']) }}">
+            <label>Set name</label>
+            <input type="text" name="set_name_manual" value="A" required style="max-width:120px">
+
+            <label style="margin-top:14px">Correct answer for each question</label>
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:8px;margin-top:6px">
+                {% for q in range(1, course['num_questions'] + 1) %}
+                <div>
+                    <label style="margin:0 0 2px;font-weight:400;font-size:0.75rem;color:#6b7280">Q{{ q }}</label>
+                    <select name="q{{ q }}" style="padding:6px">
+                        <option value="">--</option>
+                        {% for i in range(course['num_choices']) %}
+                        <option value="{{ ['A','B','C','D','E'][i] }}">{{ ['A','B','C','D','E'][i] }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                {% endfor %}
+            </div>
+
+            <button type="submit">Save Key</button>
+        </form>
+
+        <details style="margin-top:16px">
+            <summary style="cursor:pointer;font-size:0.85rem;color:#2563eb">
+                Or upload a photo of a physically bubbled-in key instead
+            </summary>
+            <form method="POST" action="{{ url_for('upload_key', course_id=course['id']) }}"
+                  enctype="multipart/form-data" style="margin-top:10px">
+                <label>Set name</label>
+                <input type="text" name="set_name" value="A" required>
+
+                <label>Photo of correctly-filled bubble-sheet key</label>
+                <input type="file" name="key_image" accept="image/*" capture="environment" required>
+
+                <button type="submit">Save Key from Photo</button>
+            </form>
+        </details>
+
+        {% if keys|length > 0 %}
+        <table>
+            <tr><th>Set</th><th>Saved</th></tr>
+            {% for k in keys %}
+            <tr><td>{{ k['set_name'] }}</td><td>{{ k['created_at'][:16] }}</td></tr>
+            {% endfor %}
+        </table>
+        {% endif %}
+    </div>
+
+    <div class="card">
+        <h2>2. Scan &amp; Grade Student Sheets</h2>
+        <p style="font-size:0.85rem;color:#6b7280">
+            Students' answer sheets must be photos of an actual filled-in bubble sheet
+            (not a typed list). If you don't already have printed sheets, use this
+            template — it's built to match exactly what the scanner expects.
+        </p>
+        <a class="btn secondary" href="{{ url_for('download_template', course_id=course['id']) }}">
+            ⬇ Download printable bubble sheet
+        </a>
+        <form method="POST" action="{{ url_for('grade_students', course_id=course['id']) }}"
+              enctype="multipart/form-data" id="gradeForm">
+
+            <label>Which answer-key set do these sheets use?</label>
+            <input type="text" name="set_name" value="A" required>
+
+            <div id="fileRows">
+                <div class="multi-file-row">
+                    <input type="text" name="student_name" placeholder="Student name (optional)">
+                    <input type="file" name="student_image" accept="image/*" capture="environment" required>
+                </div>
+            </div>
+
+            <button type="button" class="secondary" onclick="addRow()">+ Add another sheet</button>
+            <button type="submit">Grade All</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <h2>3. Results</h2>
+        {% if results|length == 0 %}
+            <p>No results yet.</p>
+        {% else %}
+            <a class="btn secondary" href="{{ url_for('export_csv', course_id=course['id']) }}">⬇ Export CSV</a>
+            <table>
+                <tr><th>Student</th><th>Set</th><th>Score</th><th>%</th><th></th></tr>
+                {% for r in results %}
+                <tr>
+                    <td>{{ r['student_name'] }}</td>
+                    <td>{{ r['set_name'] }}</td>
+                    <td>{{ r['score'] }}/{{ r['total'] }}</td>
+                    <td>{{ (100 * r['score'] / r['total']) | round(1) if r['total'] else 0 }}%</td>
+                    <td><a href="{{ url_for('result_detail', result_id=r['id']) }}">details</a></td>
+                </tr>
+                {% endfor %}
+            </table>
+        {% endif %}
+    </div>
+
+    <form method="POST" action="{{ url_for('delete_course', course_id=course['id']) }}"
+          onsubmit="return confirm('Delete this course and all its results?');">
+        <button type="submit" class="danger">Delete Course</button>
+    </form>
+</div>
+
+<script>
+function addRow() {
+    const container = document.getElementById('fileRows');
+    const row = document.createElement('div');
+    row.className = 'multi-file-row';
+    row.innerHTML = `
+        <input type="text" name="student_name" placeholder="Student name (optional)">
+        <input type="file" name="student_image" accept="image/*" capture="environment" required>
+    `;
+    container.appendChild(row);
+}
+</script>
+</body>
+</html>

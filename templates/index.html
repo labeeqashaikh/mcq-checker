@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>MCQ Checker</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header>
+    <h1>📋 MCQ Checker</h1>
+    <p>Scan bubble sheets, grade instantly, keep results by course &amp; section</p>
+</header>
+
+<div class="container">
+    {% with messages = get_flashed_messages() %}
+      {% if messages %}
+        {% for m in messages %}
+          <div class="flash">{{ m }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    <div class="card">
+        <h2>Your Courses</h2>
+        {% if courses|length == 0 %}
+            <p>No courses yet. Add one below to get started.</p>
+        {% else %}
+            <div class="course-list">
+            {% for c in courses %}
+                <a href="{{ url_for('course_detail', course_id=c['id']) }}">
+                    {{ c['name'] }} — {{ c['section'] }}
+                    <span class="badge">{{ c['num_questions'] }} Q / {{ c['num_choices'] }} choices</span>
+                </a>
+            {% endfor %}
+            </div>
+        {% endif %}
+    </div>
+
+    <div class="card">
+        <h2>+ New Course / Section</h2>
+        <form method="POST" action="{{ url_for('new_course') }}">
+            <label>Course name</label>
+            <input type="text" name="name" placeholder="e.g. Physics 101" required>
+
+            <label>Section</label>
+            <input type="text" name="section" placeholder="e.g. Section A" required>
+
+            <label>Number of questions</label>
+            <input type="number" name="num_questions" min="1" max="200" value="20" required>
+
+            <label>Choices per question</label>
+            <select name="num_choices">
+                <option value="4" selected>4 (A–D)</option>
+                <option value="5">5 (A–E)</option>
+                <option value="3">3 (A–C)</option>
+            </select>
+
+            <button type="submit">Create</button>
+        </form>
+    </div>
+</div>
+</body>
+</html>

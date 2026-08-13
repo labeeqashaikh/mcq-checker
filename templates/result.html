@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>{{ result['student_name'] }} - Result</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header>
+    <h1>{{ result['student_name'] }}</h1>
+    <p>{{ course['name'] }} — {{ course['section'] }} · Set {{ result['set_name'] }}</p>
+</header>
+
+<div class="container">
+    <a class="back-link" href="{{ url_for('course_detail', course_id=course['id']) }}">&larr; Back to course</a>
+
+    <div class="card">
+        <h2>Score: {{ result['score'] }} / {{ result['total'] }}
+            ({{ (100 * result['score'] / result['total']) | round(1) if result['total'] else 0 }}%)</h2>
+
+        <table>
+            <tr><th>Q#</th><th>Student Answer</th><th>Correct Answer</th><th>Result</th></tr>
+            {% for q, d in details.items() %}
+            <tr>
+                <td>{{ q }}</td>
+                <td>{{ d['given'] or '—' }}</td>
+                <td>{{ d['correct'] }}</td>
+                <td>
+                    {% if d['is_correct'] %}
+                        <span class="correct">✔ Correct</span>
+                    {% else %}
+                        <span class="wrong">✘ Wrong</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </table>
+    </div>
+</div>
+</body>
+</html>
