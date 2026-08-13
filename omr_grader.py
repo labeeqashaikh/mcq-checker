@@ -14,9 +14,63 @@ This is a lightweight/adaptable version of the classic OpenCV
 
 import cv2
 import numpy as np
-import imutils
-from imutils.perspective import four_point_transform
-from imutils import contours as imcontours
+
+
+def _resize_width(image, width):
+    h, w = image.shape[:2]
+    ratio = width / float(w)
+    return cv2.resize(image, (width, int(h * ratio)))
+
+
+def _grab_contours(cnts_result):
+    # OpenCV 4.x returns (contours, hierarchy); older versions return 3 values.
+    return cnts_result[0] if len(cnts_result) == 2 else cnts_result[1]
+
+
+def _order_points(pts):
+    """Order 4 points as top-left, top-right, bottom-right, bottom-left."""
+    rect = np.zeros((4, 2), dtype="float32")
+    s = pts.sum(axis=1)
+    rect[0] = pts[np.argmin(s)]
+    rect[2] = pts[np.argmax(s)]
+    diff = np.diff(pts, axis=1)
+    rect[1] = pts[np.argmin(diff)]
+    rect[3] = pts[np.argmax(diff)]
+    return rect
+
+
+def _four_point_transform(image, pts):
+    """Straighten a photographed rectangle into a flat top-down view."""
+    rect = _order_points(pts)
+    (tl, tr, br, bl) = rect
+
+    width_a = np.linalg.norm(br - bl)
+    width_b = np.linalg.norm(tr - tl)
+    max_width = max(int(width_a), int(width_b))
+
+    height_a = np.linalg.norm(tr - br)
+    height_b = np.linalg.norm(tl - bl)
+    max_height = max(int(height_a), int(height_b))
+
+    dst = np.array([
+        [0, 0],
+        [max_width - 1, 0],
+        [max_width - 1, max_height - 1],
+        [0, max_height - 1]
+    ], dtype="float32")
+
+    M = cv2.getPerspectiveTransform(rect, dst)
+    return cv2.warpPerspective(image, M, (max_width, max_height))
+
+
+def _sort_contours(cnts, method="top-to-bottom"):
+    boxes = [cv2.boundingRect(c) for c in cnts]
+    reverse = False
+    key_index = 1 if method in ("top-to-bottom", "bottom-to-top") else 0
+    if method in ("right-to-left", "bottom-to-top"):
+        reverse = True
+    pairs = sorted(zip(cnts, boxes), key=lambda p: p[1][key_index], reverse=reverse)
+    return [p[0] for p in pairs]
 
 
 def _find_document(image):
@@ -26,7 +80,7 @@ def _find_document(image):
     edged = cv2.Canny(blurred, 50, 150)
 
     cnts = cv2.findContours(edged.copy(), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    cnts = imutils.grab_contours(cnts)
+    cnts = _grab_contours(cnts)
     cnts = sorted(cnts, key=cv2.contourArea, reverse=True)[:5]
 
     doc_cnt = None
@@ -41,15 +95,15 @@ def _find_document(image):
         # fall back to using the whole image (assume it's already cropped)
         return image, gray
 
-    warped_color = four_point_transform(image, doc_cnt.reshape(4, 2))
-    warped_gray = four_point_transform(gray, doc_cnt.reshape(4, 2))
+    warped_color = _four_point_transform(image, doc_cnt.reshape(4, 2).astype("float32"))
+    warped_gray = _four_point_transform(gray, doc_cnt.reshape(4, 2).astype("float32"))
     return warped_color, warped_gray
 
 
 def _find_bubbles(thresh):
     """Find circular/oval bubble contours in a thresholded image."""
     cnts = cv2.findContours(thresh.copy(), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    cnts = imutils.grab_contours(cnts)
+    cnts = _grab_contours(cnts)
 
     bubble_cnts = []
     for c in cnts:
@@ -77,7 +131,7 @@ def read_answers(image_bytes, num_questions, num_choices=4):
     if image is None:
         raise ValueError("Could not decode image")
 
-    image = imutils.resize(image, width=1000)
+    image = _resize_width(image, 1000)
     warped_color, warped_gray = _find_document(image)
 
     thresh = cv2.threshold(warped_gray, 0, 255,
@@ -101,7 +155,7 @@ def read_answers(image_bytes, num_questions, num_choices=4):
         )
 
     # sort top-to-bottom, then chunk into rows of `num_choices`
-    bubble_cnts = imcontours.sort_contours(bubble_cnts, method="top-to-bottom")[0]
+    bubble_cnts = _sort_contours(bubble_cnts, method="top-to-bottom")
 
     answers = {}
     choice_letters = [chr(65 + i) for i in range(num_choices)]  # A, B, C, D...
@@ -109,7 +163,7 @@ def read_answers(image_bytes, num_questions, num_choices=4):
     rows = [bubble_cnts[i:i + num_choices] for i in range(0, len(bubble_cnts), num_choices)]
 
     for q_index, row in enumerate(rows[:num_questions], start=1):
-        row_sorted = imcontours.sort_contours(row, method="left-to-right")[0]
+        row_sorted = _sort_contours(row, method="left-to-right")
 
         filled_counts = []
         for c in row_sorted:
