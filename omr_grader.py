@@ -157,6 +157,14 @@ def read_answers(image_bytes, num_questions, num_choices=4):
     # sort top-to-bottom, then chunk into rows of `num_choices`
     bubble_cnts = _sort_contours(bubble_cnts, method="top-to-bottom")
 
+    # Real bubbles are printed at one fixed size, so they cluster tightly
+    # around a common area. Stray shapes that slipped past the roundness
+    # filter (e.g. header letters, column labels) are usually much smaller
+    # than that — drop anything under half the median bubble size.
+    areas = [cv2.contourArea(c) for c in bubble_cnts]
+    median_area = float(np.median(areas))
+    bubble_cnts = [c for c, a in zip(bubble_cnts, areas) if a >= median_area * 0.5]
+
     answers = {}
     choice_letters = [chr(65 + i) for i in range(num_choices)]  # A, B, C, D...
 
